@@ -1,0 +1,79 @@
+# followup-tracker — never let an outreach thread go cold.
+# Scans Gmail for emails YOU sent, then asks [Gmail]/All Mail (not just Sent) whether the
+# thread is still silent, and surfaces only the silent ones past their follow-up window.
+# Drafts a short nudge; approve-then-send (react on the Slack card). The ✅ is re-checked
+# against Gmail immediately before SMTP, so a reply that lands after the card cancels the
+# send. Complements inbox-triage (which handles INBOUND).
+
+gmail:
+  from: "shubham.kumbhalkar@gmail.com"
+  app_password_file: "~/.opportunity-finder/gmail_app_password"
+
+# A sent email with no reply after this many days is "due for a nudge". The window is only
+# the first gate: a thread still has to pass the Gmail eligibility check (All Mail, by
+# X-GM-THRID) before a card is posted, and pass it again before the nudge is sent.
+# Anything other than proven silence blocks the send: any reply or auto-reply, a bounce,
+# a later message from you in the thread, a later message either way with the same person
+# in another thread, an invalid recipient, or a failed Gmail lookup.
+followup_days: 7
+# How far back to scan Sent for trackable outreach.
+lookback_days: 21       # focus on recent, still-actionable outreach
+# Max nudge cards to post per run (keeps it calm). Counted in ELIGIBLE threads.
+max_per_run: 3            # gentle trickle; review each nudge
+# Only ONE nudge per thread, ever (no nagging). Set follow a second time by hand if needed.
+one_nudge_per_thread: true
+
+# Recipients/domains to NEVER track (personal, automated, internal). Outreach only.
+exclude_addresses:
+  - "mahaprasadnanda@gmail.com"
+  - "editors@techday.com"  # IT Brief: first version is final; no follow-up or resend
+exclude_domains:
+  - "amazon.com"        # work mail, not outreach
+  - "no-reply"
+  - "noreply"
+  - "mailer-daemon"
+  - "calendar"
+  - "googlegroups.com"
+
+# Light outreach heuristic: a sent email counts as trackable outreach if its subject matches
+# any of these, OR the recipient is on the always-track list. Keeps personal threads out.
+outreach_subject_keywords:
+  - judge
+  - judging
+  - pitch
+  - guest
+  - interview
+  - story
+  - expert
+  - source
+  - speaker
+  - talk
+  - review
+  - application
+  - apply
+  - profile
+  - feature
+  - nomination
+  - membership
+  - opportunity
+  - proposal
+  - alumni
+# Recipients always treated as trackable outreach regardless of subject.
+always_track:
+  - "siya.jindal@stitchboatimmigration.com"
+  - "ayushi@laiturnerlaw.com"
+
+llm:
+  cmd: "kiro-cli chat {PROMPT} --trust-tools= --agent gpu-minimal"
+  timeout: 90
+
+humanize_guidelines: "~/.kiro/crew/workspace/humanize-content-guidelines.md"
+
+slack:
+  token_file: "~/.opportunity-finder/slack_bot_token"
+  channel_id: "C0CGS6Z7SRF"   # #followups
+  poll_interval: 90
+  # On poller startup, re-check every queued card against Gmail and drop the ones that can
+  # no longer send (pending.json is backed up first; nudged.json is never touched). Run it
+  # on demand with: python3 slack_followup.py --revalidate
+  revalidate_on_start: true
